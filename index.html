@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+
+<head>
+    <meta charset="UTF-8">
+    <title>穩定線上編輯器</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+        }
+
+        #editor {
+            width: 100%;
+            height: 300px;
+        }
+
+        #status {
+            margin-top: 10px;
+            color: green;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h2>穩定線上編輯器</h2>
+    <textarea id="editor" placeholder="輸入內容..."></textarea>
+    <div id="status"></div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-app.js";
+        import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-firestore.js";
+
+        // Firebase 配置
+        const firebaseConfig = {
+            apiKey: "AIzaSyBnmRph2s_0We26w4C0SmBjwl3WOlW36BE",
+            authDomain: "index-aa2f9.firebaseapp.com",
+            projectId: "index-aa2f9",
+            storageBucket: "index-aa2f9.firebasestorage.app",
+            messagingSenderId: "563705747961",
+            appId: "1:563705747961:web:c5988fa156621f370c8528",
+            measurementId: "G-P8JSFE7C3C"
+        };
+
+        // 初始化 Firebase
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        // DOM
+        const editor = document.getElementById('editor');
+        const status = document.getElementById('status');
+        const docRef = doc(db, "editorContent", "default");
+
+        // 讀取 localStorage 儲存的暫存資料
+        if (localStorage.getItem('editorContent')) {
+            editor.value = localStorage.getItem('editorContent');
+        }
+
+        // 讀取 Firestore 最新資料，避免覆蓋 localStorage
+        async function loadFirestore() {
+            const docSnap = await getDoc(docRef);
+            if (docSnap.exists()) {
+                const firestoreContent = docSnap.data().content;
+                // 如果 localStorage 內容不同，才更新
+                if (!localStorage.getItem('editorContent')) {
+                    editor.value = firestoreContent;
+                }
+            }
+        }
+        loadFirestore();
+
+        // 當 Firestore 有更新時，即時更新 textarea（但不要覆蓋正在輸入的內容）
+        let isTyping = false;
+        editor.addEventListener('focus', () => isTyping = true);
+        editor.addEventListener('blur', () => isTyping = false);
+
+        onSnapshot(docRef, (docSnap) => {
+            if (docSnap.exists() && !isTyping) {
+                const firestoreContent = docSnap.data().content;
+                if (editor.value !== firestoreContent) {
+                    editor.value = firestoreContent;
+                    localStorage.setItem('editorContent', firestoreContent);
+                }
+            }
+        });
+
+        // 編輯時自動保存到 localStorage 與 Firestore
+        let timeout;
+        editor.addEventListener('input', () => {
+            localStorage.setItem('editorContent', editor.value);
+            clearTimeout(timeout);
+            timeout = setTimeout(async () => {
+                try {
+                    await setDoc(docRef, { content: editor.value });
+                    status.textContent = "已儲存於 Firebase";
+                    status.style.color = "green";
+                } catch (err) {
+                    status.textContent = "儲存失敗：" + err.message;
+                    status.style.color = "red";
+                }
+            }, 500);
+        });
+
+    </script>
+</body>
+
+</html>
